@@ -1,4 +1,4 @@
-The examples below process the file saved by the **Download JSON** button with [jq](https://jqlang.org/). The results shown are for the query `^type\b\s+\w+\s+::\s` (standalone kind signatures).
+The examples below process the file saved by the **Download JSON** button with [jq](https://jqlang.org/). The results shown are for the query `^type\b\s+\w+\s+::\s` (standalone kind signatures), searched with `&limits=1000,1000` added to the page URL so that nothing is truncated (see [Match limits](#match-limits)).
 
 ## Package names
 
@@ -89,7 +89,7 @@ jq -r '.. | .match? // empty' hackage-search.json | sort | uniq -c | sort -rn
 ## Totals
 
 ```sh
-jq '{query, packages: (.packages | length), files: ([.packages[].files[]] | length), matches}' hackage-search.json
+jq '{query, packages: (.packages | length), files: ([.packages[].files[]] | length), matches, truncated}' hackage-search.json
 ```
 
 ```json
@@ -97,6 +97,25 @@ jq '{query, packages: (.packages | length), files: ([.packages[].files[]] | leng
   "query": "^type\\b\\s+\\w+\\s+::\\s",
   "packages": 271,
   "files": 1500,
-  "matches": 4871
+  "matches": 4871,
+  "truncated": null
 }
+```
+
+## Match limits
+
+A file stops being searched once it has more than 100 matches, and a package once it has more than 500. To change these limits, add `&limits=N,M` (per file, per package) to the page URL, e.g. `https://hackage-search.serokell.io/?q=...&limits=1000,1000`. The server also limits the matches of the whole search. Past that limit, only the first matching line of each further package is returned, so the number of packages is still accurate.
+
+The search, each package and each file have a `truncated` field that says which limit cut them short: `"file"`, `"package"`, `"search"`, or `null` if none did. When it is set, `matches` is a lower bound, not the exact count. A package that says `"file"` was still searched to the end, while one that says `"package"` or `"search"` was not.
+
+Packages that were cut short:
+
+```sh
+jq -r '.packages[] | select(.truncated) | "\(.truncated)\t\(.matches)\t\(.name)"' hackage-search.json
+```
+
+Files that were cut short:
+
+```sh
+jq -r '.packages[] | .name as $p | .files[] | select(.truncated) | "\($p)/\(.path)"' hackage-search.json
 ```
